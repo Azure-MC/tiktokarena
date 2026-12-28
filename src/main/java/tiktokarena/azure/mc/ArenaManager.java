@@ -1,0 +1,192 @@
+package tiktokarena.azure.mc;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerLevel;
+
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityTypes;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.skeleton.Skeleton;
+import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
+import net.minecraft.world.entity.monster.warden.Warden;
+import net.minecraft.world.entity.monster.zombie.Zombie;
+
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.*;
+
+public class ArenaManager {
+    public static final double MAX_RADIUS = TikTokArenaMod.MAX_RADIUS;
+
+    private static ServerLevel arenaLevel;
+    private static Vec3 arenaCenter;
+
+    private static final Map<String, UUID> activeChatMobs = new HashMap<>();
+    private static final Map<UUID, String> mobOwners = new HashMap<>();
+    private static int tickCounter = 0;
+
+    public static void setCenter(ServerLevel level, Vec3 pos) {
+        arenaLevel = level;
+        arenaCenter = pos;
+    }
+
+    public static boolean hasCenter() {
+        return arenaLevel != null && arenaCenter != null;
+    }
+
+    public static String spawnForEvent(String tier, String rawUsername) {
+        if (!hasCenter()) {
+            return "Arena invalid. Jalankan '/arena setcenter' terlebih dahulu.";
+        }
+
+        String cleanUser = sanitizeUsername(rawUsername);
+        String ownerKey = cleanUser.toLowerCase(Locale.ROOT);
+        String normalizedTier = tier.toLowerCase(Locale.ROOT);
+
+        if ("chat".equals(normalizedTier) && isChatBlocked(ownerKey)) {
+            return "Skip: " + cleanUser + " mob masih aktif.";
+        }
+
+        // Spawn 5 kalau gift25 (wither skeleton), sisanya 1
+        int count = "gift25".equals(normalizedTier) ? 5 : 1;
+        int spawnedCount = 0;
+
+        for (int i = 0; i < count; i++) {
+            Mob mob = createMobByTier(normalizedTier, arenaLevel);
+            if (mob == null) {
+                return "Tier tidak dikenal: " + tier;
+            }
+
+            Vec3 spawnPos = randomPointInArena();
+            mob.snapTo(spawnPos.x, spawnPos.y, spawnPos.z, arenaLevel.getRandom().nextFloat() * 360f, 0f);
+
+            applyLoadoutByTier(normalizedTier, mob);
+            disableEquipmentDrops(mob);
+
+            mob.setCustomName(Component.literal(cleanUser));
+            mob.setCustomNameVisible(true);
+            mob.setPersistenceRequired();
+
+            if (arenaLevel.addFreshEntity(mob)) {
+                mobOwners.put(mob.getUUID(), ownerKey);
+                if ("chat".equals(normalizedTier)) {
+                    activeChatMobs.put(ownerKey, mob.getUUID());
+                }
+                spawnedCount++;
+            }
+        }
+
+        return spawnedCount == 0
+                ? "Gagal spawn entity di arena."
+                : "Spawned " + spawnedCount + "x " + normalizedTier + " untuk " + cleanUser;
+    }
+
+    private static Mob createMobByTier(String tier, ServerLevel level) {
+        return switch (tier) {
+            case "chat", "gift1", "gift5", "gift10" -> new Zombie(EntityTypes.ZOMBIE, level);
+            case "like" -> new Skeleton(EntityTypes.SKELETON, level);
+            case "gift25" -> new WitherSkeleton(EntityTypes.WITHER_SKELETON, level);
+            case "gift50" -> new Warden(EntityTypes.WARDEN, level);
+            default -> null;
+        };
+    }
+
+    // 
+    private static void applyLoadoutByTier(String tier, Mob mob) {
+        switch (tier) {
+            case "gift1" -> equipArmor(mob, Items.LEATHER_HELMET, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.LEATHER_BOOTS);
+            case "gift5" -> equipArmor(mob, Items.CHAINMAIL_HELMET, Items.CHAINMAIL_CHESTPLATE, Items.CHAINMAIL_LEGGINGS, Items.CHAINMAIL_BOOTS);
+            case "gift10" -> equipArmor(mob, Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS);
+            case "gift25" -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.STONE_SWORD));
+            default -> { }
+        }
+    }
+
+    private static void equipArmor(Mob mob, Item head, Item chest, Item legs, Item feet) {
+        mob.setItemSlot(EquipmentSlot.HEAD, new ItemStack(head));
+        mob.setItemSlot(EquipmentSlot.CHEST, new ItemStack(chest));
+        mob.setItemSlot(EquipmentSlot.LEGS, new ItemStack(legs));
+        mob.setItemSlot(EquipmentSlot.FEET, new ItemStack(feet));
+    }
+
+    private static void disableEquipmentDrops(Mob mob) {
+        for (EquipmentSlot slot : EquipmentSlot.values()) {
+            mob.setDropChance(slot, 0.0F);
+        }
+    }
+
+    private static boolean isChatBlocked(String ownerKey) {
+        cleanupDeadEntries();
+        UUID existingId = activeChatMobs.get(ownerKey);
+        if (existingId == null) return false;
+
+        Entity existing = arenaLevel.getEntity(existingId);
+        if (existing != null && existing.isAlive()) return true;
+
+        activeChatMobs.remove(ownerKey);
+        return false;
+    }
+
+    protected static List<Mob> getAliveArenaMobs() {
+        AABB box = new AABB(
+                arenaCenter.x - MAX_RADIUS - 4, arenaCenter.y - 6, arenaCenter.z - MAX_RADIUS - 4,
+                arenaCenter.x + MAX_RADIUS + 4, arenaCenter.y + 8, arenaCenter.z + MAX_RADIUS + 4
+        );
+        return arenaLevel.getEntitiesOfClass(Mob.class, box, e -> e.isAlive() && mobOwners.containsKey(e.getUUID()));
+    }
+
+    protected static void cleanupDeadEntries() {
+        if (arenaLevel == null) return;
+
+        mobOwners.entrySet().removeIf(entry -> {
+            Entity e = arenaLevel.getEntity(entry.getKey());
+            return e == null || !e.isAlive();
+        });
+
+        activeChatMobs.entrySet().removeIf(entry -> {
+            Entity e = arenaLevel.getEntity(entry.getValue());
+            return e == null || !e.isAlive();
+        });
+    }
+
+    public static int clearArenaMobs() {
+        if (!hasCenter()) return 0;
+        int count = 0;
+        for (Mob mob : getAliveArenaMobs()) {
+            mob.discard();
+            count++;
+        }
+        mobOwners.clear();
+        activeChatMobs.clear();
+        return count;
+    }
+
+    private static Vec3 randomPointInArena() {
+        double angle = arenaLevel.getRandom().nextDouble() * Math.PI * 2.0;
+        double radius = Math.sqrt(arenaLevel.getRandom().nextDouble()) * MAX_RADIUS;
+        double x = arenaCenter.x + Math.cos(angle) * radius;
+        double z = arenaCenter.z + Math.sin(angle) * radius;
+
+        BlockPos candidate = BlockPos.containing(x, arenaCenter.y, z);
+        while (!arenaLevel.getBlockState(candidate).isAir() && candidate.getY() < arenaCenter.y + 5) {
+            candidate = candidate.above();
+        }
+        return new Vec3(x, candidate.getY(), z);
+    }
+
+    private static String sanitizeUsername(String raw) {
+        String cleaned = raw.replaceAll("[^a-zA-Z0-9._-]", "");
+        if (cleaned.isEmpty()) cleaned = "Viewer";
+        return cleaned.length() > 20 ? cleaned.substring(0, 20) : cleaned;
+    }
+
+    public static void onServerTick(MinecraftServer server) { }
+}
