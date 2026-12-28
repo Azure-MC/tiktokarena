@@ -3,7 +3,7 @@
 	"id": "tiktok-arena",
 	"version": "${version}",
 	"name": "Tiktok Arena",
-	"description": "Spawn TikTok LIVE mobs in arena with auto cross-user PvP.",
+	"description": "Turn your TikTok LIVE into a chaotic Minecraft battle arena! Viewers spawn custom-named mobs via chat, likes, and gifts that automatically fight each other with live survivor tracking and built-in TikFinity integration.",
 	"authors": [
 		"dndyprd"
 	],

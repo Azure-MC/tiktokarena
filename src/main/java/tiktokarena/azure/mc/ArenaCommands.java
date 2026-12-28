@@ -18,14 +18,14 @@ public class ArenaCommands {
                             var level = src.getLevel();
                             ArenaManager.setCenter(level, src.getPosition());
                             ArenaManager.applyArenaGamerules(level, src);
-                            src.sendSuccess(() -> Component.literal("§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fArena center diset (radius 12 blok)."), true);
+                            src.sendSuccess(() -> Component.literal("§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fArena center created (radius 12 block)."), true);
                             return 1;
                         }))
                     .then(Commands.literal("clear")
                             .executes(ctx -> {
                                 var src = ctx.getSource();
                                 int removed = ArenaManager.clearArenaMobs();
-                                src.sendSuccess(() -> Component.literal("§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fMenghapus " + removed + " mob arena."), true);
+                                src.sendSuccess(() -> Component.literal("§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fRemoved " + removed + " mob arena."), true);
                                 return 1;
                             }))
                     .then(Commands.literal("spawn")
