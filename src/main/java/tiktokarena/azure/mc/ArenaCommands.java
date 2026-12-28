@@ -1,6 +1,6 @@
 package tiktokarena.azure.mc;
 
-import com.mojang.brigadier.arguments.StringArgumentType;
+import net.minecraft.commands.arguments.StringArgument;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
@@ -29,11 +29,11 @@ public class ArenaCommands {
                                 return 1;
                             }))
                     .then(Commands.literal("spawn")
-                            .then(Commands.argument("tier", StringArgumentType.word())
-                                    .then(Commands.argument("username", StringArgumentType.greedyString())
+                            .then(Commands.argument("tier", StringArgument.word())
+                                    .then(Commands.argument("username", StringArgument.greedyString())
                                             .executes(ctx -> {
-                                                String tier = StringArgumentType.getString(ctx, "tier");
-                                                String user = StringArgumentType.getString(ctx, "username");
+                                                String tier = StringArgument.getString(ctx, "tier");
+                                                String user = StringArgument.getString(ctx, "username");
                                                 String result = ArenaManager.spawnForEvent(tier, user);
                                                 ctx.getSource().sendSuccess(() -> Component.literal(result), false);
                                                 return 1;

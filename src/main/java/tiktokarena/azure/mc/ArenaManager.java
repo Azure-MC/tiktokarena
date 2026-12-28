@@ -1,10 +1,10 @@
 package tiktokarena.azure.mc;
 
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
-
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.EntityTypes;
 import net.minecraft.world.entity.EquipmentSlot;
@@ -14,7 +14,6 @@ import net.minecraft.world.entity.monster.skeleton.Skeleton;
 import net.minecraft.world.entity.monster.skeleton.WitherSkeleton;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.monster.zombie.Zombie;
-
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
@@ -24,7 +23,7 @@ import net.minecraft.world.phys.Vec3;
 import java.util.*;
 
 public class ArenaManager {
-    public static final double MAX_RADIUS = TikTokArenaMod.MAX_RADIUS;
+    public static final double MAX_RADIUS = TiktokArena.MAX_RADIUS;
 
     private static ServerLevel arenaLevel;
     private static Vec3 arenaCenter;
@@ -32,6 +31,10 @@ public class ArenaManager {
     private static final Map<String, UUID> activeChatMobs = new HashMap<>();
     private static final Map<UUID, String> mobOwners = new HashMap<>();
     private static int tickCounter = 0;
+
+    private static final Map<String, Long> ownerFirstSpawnMs = new HashMap<>();
+    private static String currentLeaderOwner = null;
+    private static long currentLeaderDurationMs = 0L;
 
     public static void setCenter(ServerLevel level, Vec3 pos) {
         arenaLevel = level;
@@ -77,6 +80,7 @@ public class ArenaManager {
 
             if (arenaLevel.addFreshEntity(mob)) {
                 mobOwners.put(mob.getUUID(), ownerKey);
+                trackOwnerSpawn(ownerKey, System.currentTimeMillis());
                 if ("chat".equals(normalizedTier)) {
                     activeChatMobs.put(ownerKey, mob.getUUID());
                 }
@@ -99,7 +103,6 @@ public class ArenaManager {
         };
     }
 
-    // 
     private static void applyLoadoutByTier(String tier, Mob mob) {
         switch (tier) {
             case "gift1" -> equipArmor(mob, Items.LEATHER_HELMET, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.LEATHER_BOOTS);
@@ -166,6 +169,9 @@ public class ArenaManager {
         }
         mobOwners.clear();
         activeChatMobs.clear();
+        ownerFirstSpawnMs.clear();
+        currentLeaderOwner = null;
+        currentLeaderDurationMs = 0L;
         return count;
     }
 
@@ -194,6 +200,7 @@ public class ArenaManager {
 
         tickCounter++;
         if (tickCounter % 15 != 0) return;
+        updateSurvivalAndActionBar(server);
 
         cleanupDeadEntries();
         List<Mob> arenaMobs = getAliveArenaMobs();
@@ -247,13 +254,61 @@ public class ArenaManager {
 
         CommandSourceStack runner = server.createCommandSourceStack()
                 .withLevel(level)
-                .withPosition(Vec3.atCenterOf(level.getSharedSpawnPos()));
+                .withPosition(Vec3.atCenterOf(level.getRespawnData().pos()));
 
-        server.getCommands().performPrefixedCommand(runner, "gamerule doMobLoot false");
-        server.getCommands().performPrefixedCommand(runner, "gamerule doMobSpawning false");
+        server.getCommands().performPrefixedCommand(runner, "gamerule mob_drop false");
+        server.getCommands().performPrefixedCommand(runner, "gamerule spawn_mobs false");
 
-        source.sendSuccess(() -> net.minecraft.network.chat.Component.literal(
-                "Gamerule arena aktif: doMobLoot=false, doMobSpawning=false"
+        source.sendSuccess(() -> Component.literal(
+                "Gamerule arena aktif!"
         ), false);
+    }
+
+    // Count longest survivor
+    private static void trackOwnerSpawn(String ownerKey, long nowMs) {
+        ownerFirstSpawnMs.putIfAbsent(ownerKey, nowMs);
+    }
+
+    private static void updateSurvivalAndActionBar(MinecraftServer server) {
+        long nowMs = System.currentTimeMillis();
+
+        Map<String, Integer> aliveCountByOwner = new HashMap<>();
+        for (Mob mob : getAliveArenaMobs()) {
+            String owner = mobOwners.get(mob.getUUID());
+            if (owner != null) {
+                aliveCountByOwner.merge(owner, 1, Integer::sum);
+            }
+        }
+
+        ownerFirstSpawnMs.keySet().removeIf(owner -> !aliveCountByOwner.containsKey(owner));
+
+        String bestOwner = null;
+        long bestDuration = -1L;
+
+        for (Map.Entry<String, Long> entry : ownerFirstSpawnMs.entrySet()) {
+            long duration = Math.max(0L, nowMs - entry.getValue());
+            if (duration > bestDuration) {
+                bestDuration = duration;
+                bestOwner = entry.getKey();
+            }
+        }
+
+        currentLeaderOwner = bestOwner;
+        currentLeaderDurationMs = Math.max(0L, bestDuration);
+
+        Component barText = (bestOwner == null)
+                ? Component.literal("Arena: menunggu survivor...")
+                : Component.literal("Longest Survivor: " + bestOwner + " (" + formatDuration(currentLeaderDurationMs) + ")");
+
+        for (var player : server.getPlayerList().getPlayers()) {
+            player.sendOverlayMessage(barText);
+        }
+    }
+
+    private static String formatDuration(long ms) {
+        long totalSec = ms / 1000L;
+        long min = totalSec / 60L;
+        long sec = totalSec % 60L;
+        return min > 0 ? (min + "m " + sec + "s") : (sec + "s");
     }
 }
