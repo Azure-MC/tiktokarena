@@ -13,12 +13,14 @@ public class ArenaCommands {
             dispatcher.register(Commands.literal("arena")
                     .requires(Commands.hasPermission(new PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .then(Commands.literal("setcenter")
-                            .executes(ctx -> {
-                                var src = ctx.getSource();
-                                ArenaManager.setCenter(src.getLevel(), src.getPosition());
-                                src.sendSuccess(() -> Component.literal("Arena center di-set (radius max 12 blok)."), true);
-                                return 1;
-                            }))
+                        .executes(ctx -> {
+                            var src = ctx.getSource();
+                            var level = src.getLevel();
+                            ArenaManager.setCenter(level, src.getPosition());
+                            ArenaManager.applyArenaGamerules(level, src);
+                            src.sendSuccess(() -> Component.literal("Arena center di-set (radius max 12 blok)."), true);
+                            return 1;
+                        }))
                     .then(Commands.literal("clear")
                             .executes(ctx -> {
                                 var src = ctx.getSource();

@@ -169,6 +169,7 @@ public class ArenaManager {
         return count;
     }
 
+    // Random spawn mob
     private static Vec3 randomPointInArena() {
         double angle = arenaLevel.getRandom().nextDouble() * Math.PI * 2.0;
         double radius = Math.sqrt(arenaLevel.getRandom().nextDouble()) * MAX_RADIUS;
@@ -220,6 +221,7 @@ public class ArenaManager {
         }
     }
 
+    // Get nearest enemy for PvP
     private static Mob findNearestEnemy(Mob self, String myOwner, List<Mob> candidates) {
         Mob best = null;
         double bestDistSq = Double.MAX_VALUE;
@@ -236,5 +238,22 @@ public class ArenaManager {
             }
         }
         return best;
+    }
+
+    // Auto run gamerule doMobLoot false & doMobSpawning false
+    public static void applyArenaGamerules(ServerLevel level, CommandSourceStack source) {
+        MinecraftServer server = level.getServer();
+        if (server == null) return;
+
+        CommandSourceStack runner = server.createCommandSourceStack()
+                .withLevel(level)
+                .withPosition(Vec3.atCenterOf(level.getSharedSpawnPos()));
+
+        server.getCommands().performPrefixedCommand(runner, "gamerule doMobLoot false");
+        server.getCommands().performPrefixedCommand(runner, "gamerule doMobSpawning false");
+
+        source.sendSuccess(() -> net.minecraft.network.chat.Component.literal(
+                "Gamerule arena aktif: doMobLoot=false, doMobSpawning=false"
+        ), false);
     }
 }
