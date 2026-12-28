@@ -188,5 +188,53 @@ public class ArenaManager {
         return cleaned.length() > 20 ? cleaned.substring(0, 20) : cleaned;
     }
 
-    public static void onServerTick(MinecraftServer server) { }
+    public static void onServerTick(MinecraftServer server) {
+        if (!hasCenter()) return;
+
+        tickCounter++;
+        if (tickCounter % 15 != 0) return;
+
+        cleanupDeadEntries();
+        List<Mob> arenaMobs = getAliveArenaMobs();
+        if (arenaMobs.size() < 2) return;
+
+        for (Mob self : arenaMobs) {
+            String myOwner = mobOwners.get(self.getUUID());
+            if (myOwner == null) continue;
+
+            LivingEntity currentTarget = self.getTarget();
+            if (currentTarget != null && currentTarget.isAlive()) {
+                String targetOwner = mobOwners.get(currentTarget.getUUID());
+                if (targetOwner != null && !targetOwner.equals(myOwner)) {
+                    continue;
+                }
+            }
+
+            Mob nearestEnemy = findNearestEnemy(self, myOwner, arenaMobs);
+            if (nearestEnemy != null) {
+                self.setTarget(nearestEnemy);
+                if (self instanceof Warden warden) {
+                    warden.increaseAngerAt(nearestEnemy, 150, true);
+                }
+            }
+        }
+    }
+
+    private static Mob findNearestEnemy(Mob self, String myOwner, List<Mob> candidates) {
+        Mob best = null;
+        double bestDistSq = Double.MAX_VALUE;
+
+        for (Mob other : candidates) {
+            if (other == self || !other.isAlive()) continue;
+            String otherOwner = mobOwners.get(other.getUUID());
+            if (otherOwner == null || otherOwner.equals(myOwner)) continue;
+
+            double distSq = self.distanceToSqr(other);
+            if (distSq < bestDistSq) {
+                bestDistSq = distSq;
+                best = other;
+            }
+        }
+        return best;
+    }
 }
