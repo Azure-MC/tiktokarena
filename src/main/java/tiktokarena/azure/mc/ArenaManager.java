@@ -47,7 +47,7 @@ public class ArenaManager {
 
     public static String spawnForEvent(String tier, String rawUsername) {
         if (!hasCenter()) {
-            return "Arena invalid. Jalankan '/arena setcenter' terlebih dahulu.";
+            return "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fArena invalid. Jalankan '/arena setcenter' terlebih dahulu.";
         }
 
         String cleanUser = sanitizeUsername(rawUsername);
@@ -55,7 +55,7 @@ public class ArenaManager {
         String normalizedTier = tier.toLowerCase(Locale.ROOT);
 
         if ("chat".equals(normalizedTier) && isChatBlocked(ownerKey)) {
-            return "Skip: " + cleanUser + " mob masih aktif.";
+            return "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fSkip: " + cleanUser + " mob masih aktif.";
         }
 
         // Spawn 5 kalau gift25 (wither skeleton), sisanya 1
@@ -65,7 +65,7 @@ public class ArenaManager {
         for (int i = 0; i < count; i++) {
             Mob mob = createMobByTier(normalizedTier, arenaLevel);
             if (mob == null) {
-                return "Tier tidak dikenal: " + tier;
+                return "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fTier tidak dikenal: " + tier;
             }
 
             Vec3 spawnPos = randomPointInArena();
@@ -89,8 +89,18 @@ public class ArenaManager {
         }
 
         return spawnedCount == 0
-                ? "Gagal spawn entity di arena."
-                : "Spawned " + spawnedCount + "x " + normalizedTier + " untuk " + cleanUser;
+                ? "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fGagal spawn entity di arena."
+                : "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fSpawned " + spawnedCount + "x " + getMobDisplayName(normalizedTier) + " milik " + cleanUser;
+    }
+
+    private static String getMobDisplayName(String tier) {
+        return switch (tier) {
+            case "chat", "gift1", "gift5", "gift10" -> "Zombie";
+            case "like" -> "Skeleton";
+            case "gift25" -> "Wither Skeleton";
+            case "gift50" -> "Warden";
+            default -> tier;
+        };
     }
 
     private static Mob createMobByTier(String tier, ServerLevel level) {
@@ -260,7 +270,7 @@ public class ArenaManager {
         server.getCommands().performPrefixedCommand(runner, "gamerule spawn_mobs false");
 
         source.sendSuccess(() -> Component.literal(
-                "Gamerule arena aktif!"
+                "§7§l[§f§lTik§c§lTok §b§lArena§7§l] §r§fGamerule arena aktif!"
         ), false);
     }
 
@@ -297,8 +307,8 @@ public class ArenaManager {
         currentLeaderDurationMs = Math.max(0L, bestDuration);
 
         Component barText = (bestOwner == null)
-                ? Component.literal("Arena: menunggu survivor...")
-                : Component.literal("Longest Survivor: " + bestOwner + " (" + formatDuration(currentLeaderDurationMs) + ")");
+                ? Component.literal("§f§lMenunggu survivor...")
+                : Component.literal("§f§lLongest Survivor: §b§l" + bestOwner + " §7§l(§a§l" + formatDuration(currentLeaderDurationMs) + "§7§l)");
 
         for (var player : server.getPlayerList().getPlayers()) {
             player.sendOverlayMessage(barText);
