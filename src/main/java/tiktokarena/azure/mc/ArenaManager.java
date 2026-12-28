@@ -115,6 +115,7 @@ public class ArenaManager {
 
     private static void applyLoadoutByTier(String tier, Mob mob) {
         switch (tier) {
+            case "like" -> mob.setItemSlot(EquipmentSlot.MAINHAND, new ItemStack(Items.BOW));
             case "gift1" -> equipArmor(mob, Items.LEATHER_HELMET, Items.LEATHER_CHESTPLATE, Items.LEATHER_LEGGINGS, Items.LEATHER_BOOTS);
             case "gift5" -> equipArmor(mob, Items.CHAINMAIL_HELMET, Items.CHAINMAIL_CHESTPLATE, Items.CHAINMAIL_LEGGINGS, Items.CHAINMAIL_BOOTS);
             case "gift10" -> equipArmor(mob, Items.IRON_HELMET, Items.IRON_CHESTPLATE, Items.IRON_LEGGINGS, Items.IRON_BOOTS);
